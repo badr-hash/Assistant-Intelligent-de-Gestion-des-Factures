@@ -296,3 +296,6 @@ The required tool categories are covered with Python/pandas/scikit-learn, virtua
 GitHub Actions, pytest and Pandas data checks, MLflow Tracking and Model Registry,
 DVC, FastAPI, Docker Compose, custom drift/quality metrics, Prometheus/Grafana,
 Prefect, Kubernetes, and Terraform.
+
+## Credits
+Based on https://github.com/Similly/InvoiceFlow
