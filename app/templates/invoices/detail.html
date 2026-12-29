@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Invoice {{ invoice.id }} | InvoiceFlow{% endblock %}
+{% block content %}
+<div class="space-y-4">
+  <div class="flex items-center justify-between">
+    <h1 class="text-2xl font-semibold">Invoice #{{ invoice.id }}</h1>
+    <div class="flex gap-2">
+      <a href="/invoices/{{ invoice.id }}/edit" class="text-sm bg-slate-900 text-white px-3 py-2 rounded-md hover:bg-slate-700">Edit</a>
+      <form action="/invoices/{{ invoice.id }}/delete" method="post" onsubmit="return confirm('Delete this invoice and its uploaded file? This cannot be undone.');">
+        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
+        <button type="submit" class="text-sm text-rose-700 border border-rose-200 px-3 py-2 rounded-md bg-white hover:bg-rose-50">Delete</button>
+      </form>
+      <a href="/invoices" class="text-sm border border-slate-300 px-3 py-2 rounded-md bg-white hover:bg-slate-50">Back</a>
+    </div>
+  </div>
+
+  {% if message %}
+  <div class="rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 p-3 text-sm">{{ message }}</div>
+  {% endif %}
+
+  <div class="grid lg:grid-cols-3 gap-4">
+    <section class="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+      <h2 class="font-semibold text-lg mb-4">Extracted Fields</h2>
+      <dl class="grid sm:grid-cols-2 gap-y-3 gap-x-6 text-sm">
+        <div><dt class="text-slate-500">Vendor</dt><dd>{{ invoice.vendor_name or '-' }}</dd></div>
+        <div><dt class="text-slate-500">Invoice Number</dt><dd>{{ invoice.invoice_number or '-' }}</dd></div>
+        <div><dt class="text-slate-500">Invoice Date</dt><dd>{{ invoice.invoice_date or '-' }}</dd></div>
+        <div><dt class="text-slate-500">Due Date</dt><dd>{{ invoice.due_date or '-' }}</dd></div>
+        <div><dt class="text-slate-500">Currency</dt><dd>{{ invoice.currency or '-' }}</dd></div>
+        <div><dt class="text-slate-500">Net Amount</dt><dd>{{ invoice.net_amount or '-' }}</dd></div>
+        <div><dt class="text-slate-500">Tax Amount</dt><dd>{{ invoice.tax_amount or '-' }}</dd></div>
+        <div><dt class="text-slate-500">Total Amount</dt><dd>{{ invoice.total_amount or '-' }}</dd></div>
+        <div><dt class="text-slate-500">IBAN</dt><dd>{{ invoice.iban or '-' }}</dd></div>
+        <div><dt class="text-slate-500">VAT ID</dt><dd>{{ invoice.vat_id or '-' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm text-sm space-y-3">
+      <h2 class="font-semibold text-lg">Parsing</h2>
+      <p>
+        <span class="text-slate-500">Status:</span>
+        <span class="status-badge status-{{ invoice.parse_status.value }}">{{ invoice.parse_status.value }}</span>
+      </p>
+      <p><span class="text-slate-500">Confidence:</span> {{ invoice.parse_confidence if invoice.parse_confidence is not none else '-' }}</p>
+      <p><span class="text-slate-500">Duplicate:</span> {{ 'Yes' if invoice.is_duplicate else 'No' }}</p>
+      <p><span class="text-slate-500">Uploaded:</span> {{ invoice.created_at }}</p>
+      <p><span class="text-slate-500">File path:</span> {{ invoice.file_path }}</p>
+      <p>
+        <a href="{{ uploaded_file_url }}" target="_blank" class="text-slate-700 hover:text-slate-900 underline">Open original file</a>
+      </p>
+      <p><span class="text-slate-500">Notes:</span><br />{{ invoice.parsing_notes or '-' }}</p>
+    </section>
+  </div>
+
+  <section class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+    <h2 class="font-semibold text-lg mb-2">Raw Text Excerpt</h2>
+    <pre class="bg-slate-50 border border-slate-200 rounded-md p-3 text-xs overflow-x-auto whitespace-pre-wrap">{{ invoice.raw_text_excerpt or '-' }}</pre>
+  </section>
+
+  <section class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+    <h2 class="font-semibold text-lg mb-2">Original Extracted Payload</h2>
+    <pre class="bg-slate-50 border border-slate-200 rounded-md p-3 text-xs overflow-x-auto whitespace-pre-wrap">{{ invoice.extracted_data or {} }}</pre>
+  </section>
+</div>
+{% endblock %}

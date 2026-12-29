@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Upload | InvoiceFlow{% endblock %}
+{% block content %}
+<div class="max-w-2xl mx-auto space-y-4">
+  <h1 class="text-2xl font-semibold">Upload Invoice</h1>
+
+  {% if message %}
+    <div class="rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 p-3 text-sm">{{ message }}</div>
+  {% endif %}
+  {% if error %}
+    <div class="rounded-md bg-rose-50 text-rose-800 border border-rose-200 p-3 text-sm">{{ error }}</div>
+  {% endif %}
+
+  <form action="/invoices/upload" method="post" enctype="multipart/form-data" class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="rounded-lg border border-slate-200 p-4">
+        <label class="block text-sm font-medium mb-1">Choose file</label>
+        <input class="w-full border border-slate-300 rounded-md px-3 py-2 text-sm" type="file" name="file" accept=".pdf,application/pdf" />
+        <p class="text-xs text-slate-500 mt-1">Select an invoice PDF.</p>
+      </div>
+      <div class="rounded-lg border border-slate-200 p-4">
+        <label class="block text-sm font-medium mb-1">Take or choose a photo</label>
+        <input class="w-full border border-slate-300 rounded-md px-3 py-2 text-sm" type="file" name="photo" accept=".jpg,.jpeg,.png,image/jpeg,image/png" capture="environment" />
+        <p class="text-xs text-slate-500 mt-1">Use your camera or select a JPG/PNG invoice image.</p>
+      </div>
+    </div>
+    <p class="text-xs text-slate-500">Choose one option. Max size configured in environment.</p>
+    <button type="submit" class="bg-slate-900 text-white px-4 py-2 rounded-md text-sm hover:bg-slate-700">Upload and Parse</button>
+  </form>
+</div>
+{% endblock %}

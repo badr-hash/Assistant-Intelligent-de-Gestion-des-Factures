@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Sign in | InvoiceFlow{% endblock %}
+{% block content %}
+<section class="auth-page">
+  <div class="auth-card">
+    <div class="auth-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M7 3.75h7l4 4v12.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        <path d="M14 3.75v4h4M8.5 12h7M8.5 15.5h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <p class="auth-eyebrow">INVOICEFLOW WORKSPACE</p>
+    <h1 class="auth-title">Welcome back</h1>
+    <p class="auth-description">Sign in to manage your invoices and keep your workflow moving.</p>
+
+    {% if error %}
+    <p class="auth-notice" role="alert">{{ error }}</p>
+    {% endif %}
+    {% if not auth_configured %}
+    <p class="auth-notice" role="status">
+      Sign-in is not configured. Set ADMIN_EMAIL, ADMIN_PASSWORD_HASH, and a 32-character SECRET_KEY in your local environment.
+    </p>
+    {% endif %}
+
+    <form class="auth-form" action="/login" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="next" value="{{ next_path }}" />
+      <label for="email">Email address</label>
+      <input id="email" name="email" type="email" autocomplete="username" placeholder="you@company.com" required />
+
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+
+      <button class="auth-submit" type="submit" {% if not auth_configured %}disabled{% endif %}>Sign in</button>
+    </form>
+
+    <p class="auth-footer">Single administrator access for your InvoiceFlow workspace.</p>
+  </div>
+</section>
+{% endblock %}

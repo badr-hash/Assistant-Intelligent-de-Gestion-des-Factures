@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | InvoiceFlow{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <section class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+    <div>
+      <p class="text-sm font-medium text-indigo-600">Overview</p>
+      <h1 class="mt-1 text-3xl font-bold text-slate-900">Invoice dashboard</h1>
+    </div>
+    <a href="/upload" class="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-700">
+      Upload invoice
+    </a>
+  </section>
+
+  <section class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
+      <p class="text-xs uppercase tracking-wide text-slate-500">Total Invoices</p>
+      <p class="text-3xl font-bold mt-2 text-slate-900">{{ stats.total }}</p>
+    </div>
+    <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
+      <p class="text-xs uppercase tracking-wide text-slate-500">Parsed Successfully</p>
+      <p class="text-3xl font-bold mt-2 text-emerald-700">{{ stats.success }}</p>
+    </div>
+    <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
+      <p class="text-xs uppercase tracking-wide text-slate-500">Needs Review</p>
+      <p class="text-3xl font-bold mt-2 text-amber-700">{{ stats.needs_review }}</p>
+    </div>
+    <div class="rounded-xl bg-white border border-slate-200 p-5 shadow-sm">
+      <p class="text-xs uppercase tracking-wide text-slate-500">Failed Parse</p>
+      <p class="text-3xl font-bold mt-2 text-rose-700">{{ stats.failed }}</p>
+    </div>
+  </section>
+
+  <section class="grid lg:grid-cols-3 gap-4">
+    <div class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm lg:col-span-2">
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <h2 class="font-semibold text-lg text-slate-900">Uploads this week</h2>
+          <p class="text-sm text-slate-500">Daily invoice activity</p>
+        </div>
+      </div>
+      <div class="h-48 flex items-end justify-between gap-3 border-b border-slate-100 px-2">
+        {% for day in trend_bars %}
+        <div class="flex h-full flex-1 flex-col items-center justify-end gap-2">
+          <span class="text-xs font-semibold text-slate-600">{{ day.count }}</span>
+          <div class="w-full max-w-10 rounded-t-md bg-indigo-500 transition-all" style="height: {{ day.height }}%" title="{{ day.date }}: {{ day.count }} uploads"></div>
+          <span class="pb-2 text-xs text-slate-500">{{ day.label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+      <h2 class="font-semibold text-lg text-slate-900">Parse status</h2>
+      <p class="text-sm text-slate-500">All invoices</p>
+      <div class="mt-5 flex items-center justify-center">
+        <div class="relative h-36 w-36 rounded-full" style="background: {{ status_chart_style }}">
+          <div class="absolute inset-5 flex flex-col items-center justify-center rounded-full bg-white">
+            <span class="text-2xl font-bold text-slate-900">{{ stats.total }}</span>
+            <span class="text-xs text-slate-500">total</span>
+          </div>
+        </div>
+      </div>
+      <div class="mt-5 grid grid-cols-3 gap-2 text-center text-xs">
+        <div><span class="mx-auto mb-1 block h-2 w-2 rounded-full bg-emerald-500"></span><strong>{{ stats.success }}</strong><br><span class="text-slate-500">Success</span></div>
+        <div><span class="mx-auto mb-1 block h-2 w-2 rounded-full bg-amber-500"></span><strong>{{ stats.needs_review }}</strong><br><span class="text-slate-500">Review</span></div>
+        <div><span class="mx-auto mb-1 block h-2 w-2 rounded-full bg-rose-500"></span><strong>{{ stats.failed }}</strong><br><span class="text-slate-500">Failed</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+    <div class="flex items-center justify-between mb-5">
+      <div>
+        <h2 class="font-semibold text-lg text-slate-900">Recent activity</h2>
+        <p class="text-sm text-slate-500">Latest invoice uploads</p>
+      </div>
+      <a href="/invoices" class="text-sm font-semibold text-indigo-600 hover:text-indigo-800">View all</a>
+    </div>
+    {% if latest_invoices %}
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-slate-500 border-b border-slate-200">
+              <th class="py-3 font-medium">Vendor</th>
+              <th class="py-3 font-medium">Invoice #</th>
+              <th class="py-3 font-medium">Total</th>
+              <th class="py-3 font-medium">Status</th>
+              <th class="py-3"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for invoice in latest_invoices %}
+            <tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">
+              <td class="py-3 font-medium text-slate-900">{{ invoice.vendor_name or "Unknown vendor" }}</td>
+              <td class="py-3">{{ invoice.invoice_number or "-" }}</td>
+              <td class="py-3">{{ invoice.total_amount or "-" }} {{ invoice.currency or "" }}</td>
+              <td class="py-3">
+                <span class="status-badge status-{{ invoice.parse_status.value }}">{{ invoice.parse_status.value }}</span>
+              </td>
+              <td class="py-3 text-right"><a class="font-semibold text-slate-600 hover:text-slate-900" href="/invoices/{{ invoice.id }}">View</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="text-slate-500">No invoices yet. Upload your first PDF to start.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,67 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [3 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 1721 >>
+stream
+BT /F1 16 Tf 1 0 0 1 50 790 Tm (Globex Corporation) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 772 Tm (22 Fleet Street, London EC4Y 1AA) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 758 Tm (ar@globex.co.uk | +44 20 7946 0012) Tj ET
+BT /F1 20 Tf 1 0 0 1 430 790 Tm (INVOICE) Tj ET
+1.2 w 50 748 m 545 748 l S
+BT /F1 11 Tf 1 0 0 1 50 720 Tm (Bill To) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 704 Tm (InvoiceFlow Demo GmbH) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 690 Tm (Friedrichstrasse 20) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 676 Tm (10117 Berlin) Tj ET
+BT /F1 10 Tf 1 0 0 1 320 720 Tm (Invoice Number: GLOB-2207) Tj ET
+BT /F1 10 Tf 1 0 0 1 320 704 Tm (Invoice Date: 2026-03-01) Tj ET
+BT /F1 10 Tf 1 0 0 1 320 688 Tm (Due Date: 2026-03-31) Tj ET
+BT /F1 10 Tf 1 0 0 1 320 672 Tm (Currency: GBP) Tj ET
+50 445 495 180 re S
+1.0 w 50 601 m 545 601 l S
+1.0 w 330 625 m 330 445 l S
+1.0 w 390 625 m 390 445 l S
+1.0 w 465 625 m 465 445 l S
+BT /F1 10 Tf 1 0 0 1 56 609 Tm (Description) Tj ET
+BT /F1 10 Tf 1 0 0 1 350 609 Tm (Qty) Tj ET
+BT /F1 10 Tf 1 0 0 1 405 609 Tm (Unit) Tj ET
+BT /F1 10 Tf 1 0 0 1 475 609 Tm (Amount) Tj ET
+BT /F1 10 Tf 1 0 0 1 56 581 Tm (Quarterly Advisory Retainer) Tj ET
+BT /F1 10 Tf 1 0 0 1 352 581 Tm (1) Tj ET
+BT /F1 10 Tf 1 0 0 1 398 581 Tm (1200.00) Tj ET
+BT /F1 10 Tf 1 0 0 1 470 581 Tm (1200.00) Tj ET
+0.5 w 50 573 m 545 573 l S
+320 360 225 88 re S
+BT /F1 10 Tf 1 0 0 1 330 426 Tm (Net Amount: 1200.00 GBP) Tj ET
+BT /F1 10 Tf 1 0 0 1 330 408 Tm (Tax Amount: 240.00 GBP) Tj ET
+0.8 w 326 398 m 539 398 l S
+BT /F1 11 Tf 1 0 0 1 330 382 Tm (Total Amount: 1440.00 GBP) Tj ET
+BT /F1 9 Tf 1 0 0 1 50 328 Tm (Payment Terms: Please transfer the total by due date.) Tj ET
+0.8 w 50 300 m 545 300 l S
+BT /F1 10 Tf 1 0 0 1 50 284 Tm (Thank you for your business.) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000247 00000 n 
+0000002020 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+2090
+%%EOF

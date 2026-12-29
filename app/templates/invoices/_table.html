@@ -1,0 +1,59 @@
+{% macro sort_link(label, column) -%}
+  {% set next_order = 'asc' if sort != column or order == 'desc' else 'desc' %}
+  <a
+    href="/invoices?sort={{ column }}&order={{ next_order }}&search={{ search }}&status={{ status }}&vendor={{ vendor }}"
+    hx-get="/invoices/table?sort={{ column }}&order={{ next_order }}&search={{ search }}&status={{ status }}&vendor={{ vendor }}"
+    hx-target="#invoice-table"
+    class="hover:text-slate-900"
+  >{{ label }}</a>
+{%- endmacro %}
+
+<div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+        <tr>
+          <th class="p-3 text-left">{{ sort_link('Vendor', 'vendor_name') }}</th>
+          <th class="p-3 text-left">{{ sort_link('Invoice #', 'invoice_number') }}</th>
+          <th class="p-3 text-left">{{ sort_link('Invoice Date', 'invoice_date') }}</th>
+          <th class="p-3 text-left">{{ sort_link('Total', 'total_amount') }}</th>
+          <th class="p-3 text-left">{{ sort_link('Status', 'parse_status') }}</th>
+          <th class="p-3 text-left">{{ sort_link('Uploaded', 'created_at') }}</th>
+          <th class="p-3"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if invoices %}
+          {% for invoice in invoices %}
+            <tr class="border-b border-slate-100 last:border-b-0">
+              <td class="p-3">{{ invoice.vendor_name or '-' }}</td>
+              <td class="p-3">{{ invoice.invoice_number or '-' }}</td>
+              <td class="p-3">{{ invoice.invoice_date or '-' }}</td>
+              <td class="p-3">{{ invoice.total_amount or '-' }} {{ invoice.currency or '' }}</td>
+              <td class="p-3">
+                <span class="status-badge status-{{ invoice.parse_status.value }}">{{ invoice.parse_status.value }}</span>
+                {% if invoice.is_duplicate %}
+                <span class="text-xs rounded-md bg-amber-100 text-amber-800 px-2 py-1 ml-1">duplicate</span>
+                {% endif %}
+              </td>
+              <td class="p-3">{{ invoice.created_at.strftime('%Y-%m-%d %H:%M') if invoice.created_at else '-' }}</td>
+              <td class="p-3 text-right">
+                <div class="flex items-center justify-end gap-3">
+                  <a href="/invoices/{{ invoice.id }}" class="text-slate-700 hover:text-slate-900">View</a>
+                  <form action="/invoices/{{ invoice.id }}/delete" method="post" onsubmit="return confirm('Delete this invoice and its uploaded file? This cannot be undone.');">
+                    <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
+                    <button type="submit" class="text-rose-700 hover:text-rose-900">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td class="p-4 text-slate-500" colspan="7">No invoices match your filters.</td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>

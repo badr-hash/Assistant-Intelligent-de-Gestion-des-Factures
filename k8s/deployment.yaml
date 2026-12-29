@@ -1,0 +1,100 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: invoiceflow
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: invoiceflow
+  namespace: invoiceflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: invoiceflow
+  template:
+    metadata:
+      labels:
+        app: invoiceflow
+    spec:
+      containers:
+        - name: web
+          image: invoiceflow:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: invoiceflow-app
+                  key: database-url
+            - name: PREDICTION_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: invoiceflow-app
+                  key: prediction-api-key
+            - name: ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: invoiceflow-app
+                  key: admin-email
+            - name: ADMIN_PASSWORD_HASH
+              valueFrom:
+                secretKeyRef:
+                  name: invoiceflow-app
+                  key: admin-password-hash
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: invoiceflow-app
+                  key: secret-key
+            - name: UPLOADS_DIR
+              value: /app/persistent/uploads
+            - name: PREDICTION_HISTORY_DB_PATH
+              value: /app/persistent/prediction_history.sqlite
+          volumeMounts:
+            - name: invoiceflow-data
+              mountPath: /app/persistent
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+      volumes:
+        - name: invoiceflow-data
+          persistentVolumeClaim:
+            claimName: invoiceflow-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: invoiceflow
+  namespace: invoiceflow
+spec:
+  selector:
+    app: invoiceflow
+  ports:
+    - port: 80
+      targetPort: 8000
+  type: ClusterIP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: invoiceflow-data
+  namespace: invoiceflow
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi

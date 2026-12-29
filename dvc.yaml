@@ -1,0 +1,12 @@
+stages:
+  train_ocr_quality:
+    cmd: python scripts/train_ocr_quality.py --output-dir data --max-samples 712
+    deps:
+      - scripts/train_ocr_quality.py
+      - app/services/pdf_parser.py
+      - app/core/mlflow_config.py
+    outs:
+      - data/dataset
+      - artifacts/ocr_quality_candidate.joblib
+      - artifacts/ocr_quality_candidate_baseline.json
+      - artifacts/training_report.json

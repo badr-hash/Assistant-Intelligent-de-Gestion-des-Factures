@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Invoices | InvoiceFlow{% endblock %}
+{% block content %}
+<div class="space-y-4">
+  {% if message %}
+  <div class="rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 p-3 text-sm">{{ message }}</div>
+  {% endif %}
+  {% if error %}
+  <div class="rounded-md bg-rose-50 text-rose-800 border border-rose-200 p-3 text-sm">{{ error }}</div>
+  {% endif %}
+
+  <div class="flex items-center justify-between">
+    <h1 class="text-2xl font-semibold">Invoices</h1>
+    <a href="/invoices/export.csv?search={{ search }}&status={{ status }}&vendor={{ vendor }}" class="text-sm px-3 py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50">Export CSV</a>
+  </div>
+
+  <form class="grid md:grid-cols-4 gap-3 bg-white border border-slate-200 rounded-xl p-4 shadow-sm"
+    hx-get="/invoices/table"
+    hx-target="#invoice-table"
+    hx-trigger="change, keyup changed delay:300ms from:input[name='search']">
+    <input name="search" value="{{ search }}" placeholder="Search vendor, invoice #, VAT ID" class="border border-slate-300 rounded-md px-3 py-2 text-sm" />
+    <input name="vendor" value="{{ vendor }}" placeholder="Filter by vendor" class="border border-slate-300 rounded-md px-3 py-2 text-sm" />
+    <select name="status" class="border border-slate-300 rounded-md px-3 py-2 text-sm">
+      <option value="">All statuses</option>
+      {% for s in parse_statuses %}
+      <option value="{{ s.value }}" {% if status == s.value %}selected{% endif %}>{{ s.value }}</option>
+      {% endfor %}
+    </select>
+    <a href="/invoices" class="text-center border border-slate-300 rounded-md px-3 py-2 text-sm bg-slate-50 hover:bg-slate-100">Reset</a>
+    <input type="hidden" name="sort" value="{{ sort }}" />
+    <input type="hidden" name="order" value="{{ order }}" />
+  </form>
+
+  <div id="invoice-table">
+    {% include "invoices/_table.html" %}
+  </div>
+</div>
+{% endblock %}
