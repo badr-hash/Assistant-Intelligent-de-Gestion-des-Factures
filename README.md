@@ -297,5 +297,4 @@ GitHub Actions, pytest and Pandas data checks, MLflow Tracking and Model Registr
 DVC, FastAPI, Docker Compose, custom drift/quality metrics, Prometheus/Grafana,
 Prefect, Kubernetes, and Terraform.
 
-## Credits
-Based on https://github.com/Similly/InvoiceFlow
+
