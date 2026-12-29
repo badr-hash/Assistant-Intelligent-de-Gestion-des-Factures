@@ -298,3 +298,6 @@ DVC, FastAPI, Docker Compose, custom drift/quality metrics, Prometheus/Grafana,
 Prefect, Kubernetes, and Terraform.
 
 
+
+## Credits
+Based on https://github.com/Similly/InvoiceFlow
