@@ -1,35 +1,181 @@
 services:
-  web:
+  invoices:
     build: .
-    container_name: invoiceflow-web
+    image: invoiceflow-invoices:local
+    container_name: invoiceflow-invoices
     env_file:
       - path: .env
         format: raw
     environment:
-      DATABASE_URL: postgresql+psycopg://invoiceflow:invoiceflow@db:5432/invoiceflow
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
       UPLOADS_DIR: /app/uploads
+      RABBITMQ_URL: ${RABBITMQ_URL:?Set RABBITMQ_URL in .env}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env}
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio:9000}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in .env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in .env}
+      MINIO_BUCKET: ${MINIO_BUCKET:-invoice-documents}
+      MINIO_SECURE: ${MINIO_SECURE:-false}
+      EXTRACTION_SERVICE_URL: http://extraction:8000
+      ASSISTANT_SERVICE_URL: http://assistant:8000
     expose:
       - "8000"
     ports:
       - "127.0.0.1:8001:8000"
     volumes:
-      - ./:/app
       - ./uploads:/app/uploads
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      extraction:
+        condition: service_started
     networks:
       - default
       - caddy
+
+  extraction:
+    build:
+      context: .
+      dockerfile: services/extraction/Dockerfile
+    image: invoiceflow-extraction:local
+    container_name: invoiceflow-extraction
+    env_file:
+      - path: .env
+        format: raw
+    environment:
+      RABBITMQ_URL: ${RABBITMQ_URL:?Set RABBITMQ_URL in .env}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env}
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio:9000}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?Set MINIO_ACCESS_KEY in .env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?Set MINIO_SECRET_KEY in .env}
+      MINIO_BUCKET: ${MINIO_BUCKET:-invoice-documents}
+      MINIO_SECURE: ${MINIO_SECURE:-false}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      EXTRACTION_STATE_PATH: /data/extraction_state.sqlite
+      PREDICTION_HISTORY_DB_PATH: /data/prediction_history.sqlite
+    expose:
+      - "8000"
+    volumes:
+      - extraction_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      mlflow:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  assistant:
+    build:
+      context: .
+      dockerfile: services/assistant/Dockerfile
+    image: invoiceflow-assistant:local
+    container_name: invoiceflow-assistant
+    env_file:
+      - path: .env
+        format: raw
+    environment:
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set INTERNAL_SERVICE_TOKEN in .env}
+      INVOICES_SERVICE_URL: http://invoices:8000
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+    expose:
+      - "8000"
+    depends_on:
+      invoices:
+        condition: service_started
+      ollama:
+        condition: service_started
 
   db:
     image: postgres:16
     container_name: invoiceflow-db
     environment:
-      POSTGRES_DB: invoiceflow
-      POSTGRES_USER: invoiceflow
-      POSTGRES_PASSWORD: invoiceflow
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: invoiceflow-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}
+    expose:
+      - "5672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:RELEASE.2025-02-07T23-21-09Z
+    container_name: invoiceflow-minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env}
+    expose:
+      - "9000"
+      - "9001"
+    volumes:
+      - minio_data:/data
+
+  ollama:
+    image: ollama/ollama:0.11.10
+    container_name: invoiceflow-ollama
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    expose:
+      - "11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.3.2
+    container_name: invoiceflow-mlflow
+    command:
+      - mlflow
+      - server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+      - --backend-store-uri
+      - sqlite:////mlflow/mlflow.db
+      - --default-artifact-root
+      - /mlflow/artifacts
+    expose:
+      - "5000"
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - mlflow_data:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
 
   prometheus:
     image: prom/prometheus:v3.5.0
@@ -38,19 +184,23 @@ services:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
     depends_on:
-      - web
+      - invoices
+      - extraction
+      - assistant
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
 
   grafana:
     image: grafana/grafana:12.1.1
     container_name: invoiceflow-grafana
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - prometheus
 
@@ -58,7 +208,13 @@ volumes:
   postgres_data:
   prometheus_data:
   grafana_data:
+  mlflow_data:
+  rabbitmq_data:
+  minio_data:
+  extraction_data:
+  ollama_data:
 
 networks:
   caddy:
-    external: true
+    name: ${CADDY_NETWORK_NAME:-invoiceflow-caddy}
+    external: ${CADDY_NETWORK_EXTERNAL:-false}

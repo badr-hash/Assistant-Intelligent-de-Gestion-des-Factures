@@ -180,6 +180,71 @@ def test_ocr_quality_prediction_requires_configured_key(client) -> None:
     assert response.status_code == 503
 
 
+def test_prediction_route_forwards_to_authenticated_extraction_service(client, monkeypatch) -> None:
+    from app.routes import web
+
+    captured: dict[str, object] = {}
+
+    class _Response:
+        status_code = 200
+        is_error = False
+
+        @staticmethod
+        def json() -> dict[str, object]:
+            return {
+                "prediction": "extractable",
+                "probability_extractable": 0.9,
+                "prediction_id": 12,
+                "model_version": "test-model",
+            }
+
+    def fake_request(method, url, **kwargs):
+        captured.update({"method": method, "url": url, **kwargs})
+        return _Response()
+
+    monkeypatch.setattr(web.httpx, "request", fake_request)
+    response = client.post(
+        "/api/predict/ocr-quality",
+        headers={"X-API-Key": "test-only-prediction-api-key-0123456789"},
+        json={
+            "text_char_count": 1200,
+            "word_count": 180,
+            "numeric_token_count": 25,
+            "field_hit_count": 8,
+            "line_count": 40,
+        },
+    )
+
+    assert response.status_code == 200
+    assert captured["method"] == "POST"
+    assert captured["url"] == "http://extraction:8000/api/predict/ocr-quality"
+    assert captured["headers"] == {
+        "X-Service-Token": "test-only-internal-service-token-0123456789"
+    }
+    assert captured["json"]["word_count"] == 180
+
+
+def test_prediction_route_requires_internal_service_token(client) -> None:
+    original_token = settings.internal_service_token
+    try:
+        settings.internal_service_token = None
+        response = client.post(
+            "/api/predict/ocr-quality",
+            headers={"X-API-Key": "test-only-prediction-api-key-0123456789"},
+            json={
+                "text_char_count": 1200,
+                "word_count": 180,
+                "numeric_token_count": 25,
+                "field_hit_count": 8,
+                "line_count": 40,
+            },
+        )
+    finally:
+        settings.internal_service_token = original_token
+
+    assert response.status_code == 503
+
+
 def test_prediction_feedback_updates_quality_report(client) -> None:
     prediction = client.post(
         "/api/predict/ocr-quality",
@@ -222,4 +287,10 @@ def test_prediction_feedback_returns_not_found(client) -> None:
 def test_metrics_route(client) -> None:
     response = client.get("/metrics")
     assert response.status_code == 200
-    assert "invoiceflow_ocr_predictions_total" in response.text
+    assert "invoiceflow_uploads_total" in response.text
+
+
+def test_health_route_checks_database_without_authentication(client) -> None:
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}

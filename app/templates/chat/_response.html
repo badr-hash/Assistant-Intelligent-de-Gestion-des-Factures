@@ -1,0 +1,19 @@
+{% if error %}
+<div role="alert" class="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ error }}</div>
+{% elif answer %}
+<article class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+  <div class="whitespace-pre-wrap text-sm">{{ answer.text }}</div>
+  <section class="border-t border-slate-200 pt-3">
+    <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Invoice sources</h2>
+    {% if answer.citations %}
+    <ul class="mt-2 space-y-1 text-sm">
+      {% for citation in answer.citations %}
+      <li><a class="text-slate-700 underline hover:text-slate-900" href="/invoices/{{ citation.id }}">Invoice #{{ citation.id }}{% if citation.invoice_number %} ({{ citation.invoice_number }}){% endif %}{% if citation.vendor_name %} — {{ citation.vendor_name }}{% endif %}</a></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="mt-2 text-sm text-slate-500">No invoice records were used.</p>
+    {% endif %}
+  </section>
+</article>
+{% endif %}

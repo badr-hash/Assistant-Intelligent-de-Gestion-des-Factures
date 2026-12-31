@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Payments | InvoiceFlow{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div>
+    <h1 class="text-2xl font-semibold">Payment tracking</h1>
+    <p class="mt-1 text-sm text-slate-600">Import a bank CSV to match invoice number, exact amount, and currency.</p>
+  </div>
+
+  {% if error %}
+  <div role="alert" class="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ error }}</div>
+  {% endif %}
+
+  {% if import_report %}
+  <section class="rounded-md border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+    <h2 class="font-semibold">Import results</h2>
+    <p class="mt-1">Matched: {{ import_report.matched }} · Unmatched: {{ import_report.unmatched }} · Ambiguous: {{ import_report.ambiguous }} · Invalid: {{ import_report.invalid }}</p>
+    {% if import_report.issues %}
+    <ul class="mt-2 list-disc pl-5">
+      {% for issue in import_report.issues %}<li>{{ issue }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <form action="/payments/import" method="post" enctype="multipart/form-data" class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+    <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
+    <label for="statement-file" class="block text-sm font-medium">Bank statement CSV</label>
+    <p class="text-xs text-slate-500">Required columns: date, description, amount, currency, reference. Dates use YYYY-MM-DD.</p>
+    <div class="flex flex-wrap items-center gap-3">
+      <input id="statement-file" name="file" type="file" accept=".csv,text/csv" required class="text-sm" />
+      <button type="submit" class="bg-slate-900 text-white px-4 py-2 rounded-md text-sm hover:bg-slate-700">Import statement</button>
+    </div>
+  </form>
+
+  <div class="grid md:grid-cols-2 gap-4">
+    <section class="bg-white border border-rose-200 rounded-xl p-4 shadow-sm">
+      <h2 class="font-semibold text-rose-800">Overdue unpaid invoices</h2>
+      {% if overdue_invoices %}
+      <ul class="mt-3 space-y-2 text-sm">
+        {% for invoice in overdue_invoices %}
+        <li><a class="underline" href="/invoices/{{ invoice.id }}">{{ invoice.vendor_name or 'Unknown vendor' }} — {{ invoice.invoice_number or 'No number' }}</a><span class="block text-xs text-slate-500">Due {{ invoice.due_date }} · {{ invoice.total_amount or '-' }} {{ invoice.currency or '' }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="mt-3 text-sm text-slate-500">None.</p>{% endif %}
+    </section>
+
+    <section class="bg-white border border-amber-200 rounded-xl p-4 shadow-sm">
+      <h2 class="font-semibold text-amber-800">Due within {{ due_soon_days }} days</h2>
+      {% if due_soon_invoices %}
+      <ul class="mt-3 space-y-2 text-sm">
+        {% for invoice in due_soon_invoices %}
+        <li><a class="underline" href="/invoices/{{ invoice.id }}">{{ invoice.vendor_name or 'Unknown vendor' }} — {{ invoice.invoice_number or 'No number' }}</a><span class="block text-xs text-slate-500">Due {{ invoice.due_date }} · {{ invoice.total_amount or '-' }} {{ invoice.currency or '' }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="mt-3 text-sm text-slate-500">None.</p>{% endif %}
+    </section>
+
+    <section class="bg-white border border-amber-200 rounded-xl p-4 shadow-sm">
+      <h2 class="font-semibold text-amber-800">Possible duplicates</h2>
+      {% if duplicate_invoices %}
+      <ul class="mt-3 space-y-2 text-sm">
+        {% for invoice in duplicate_invoices %}
+        <li><a class="underline" href="/invoices/{{ invoice.id }}">{{ invoice.vendor_name or 'Unknown vendor' }} — {{ invoice.invoice_number or 'No number' }}</a><span class="block text-xs text-slate-500">{{ invoice.total_amount or '-' }} {{ invoice.currency or '' }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="mt-3 text-sm text-slate-500">None.</p>{% endif %}
+    </section>
+
+    <section class="bg-white border border-rose-200 rounded-xl p-4 shadow-sm">
+      <h2 class="font-semibold text-rose-800">Supplier IBAN changes</h2>
+      {% if iban_changes %}
+      <ul class="mt-3 space-y-3 text-sm">
+        {% for change in iban_changes %}
+        <li><a class="underline" href="/invoices/{{ change.invoice_id }}">{{ change.vendor_name }}</a><span class="block text-xs text-slate-600">Previous: {{ change.previous_iban }} · Current: {{ change.new_iban }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="mt-3 text-sm text-slate-500">None.</p>{% endif %}
+    </section>
+  </div>
+
+  <section class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+    <h2 class="p-4 font-semibold">Recent invoice payment status</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-slate-50 text-slate-600 border-y border-slate-200">
+          <tr><th class="p-3 text-left">Vendor</th><th class="p-3 text-left">Invoice #</th><th class="p-3 text-left">Amount</th><th class="p-3 text-left">Status</th></tr>
+        </thead>
+        <tbody>
+          {% for invoice in invoices %}
+          <tr class="border-b border-slate-100 last:border-0">
+            <td class="p-3">{{ invoice.vendor_name or '-' }}</td>
+            <td class="p-3"><a class="underline" href="/invoices/{{ invoice.id }}">{{ invoice.invoice_number or '-' }}</a></td>
+            <td class="p-3">{{ invoice.total_amount or '-' }} {{ invoice.currency or '' }}</td>
+            <td class="p-3">{{ 'Paid' if invoice.is_paid else 'Unpaid' }}{% if invoice.paid_at %} · {{ invoice.paid_at }}{% endif %}</td>
+          </tr>
+          {% else %}
+          <tr><td class="p-4 text-slate-500" colspan="4">No invoices yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

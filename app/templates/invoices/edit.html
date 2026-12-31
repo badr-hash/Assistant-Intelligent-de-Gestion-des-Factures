@@ -4,6 +4,8 @@
 <div class="max-w-4xl mx-auto space-y-4">
   <h1 class="text-2xl font-semibold">Edit Invoice #{{ invoice.id }}</h1>
 
+  {% if error %}<div role="alert" class="rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{{ error }}</div>{% endif %}
+
   <form method="post" action="/invoices/{{ invoice.id }}/edit" class="bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-4">
     <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
     <div class="grid md:grid-cols-2 gap-4">
@@ -14,6 +16,7 @@
       <div><label class="text-sm">Currency</label><input name="currency" value="{{ invoice.currency or '' }}" class="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"/></div>
       <div><label class="text-sm">IBAN</label><input name="iban" value="{{ invoice.iban or '' }}" class="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"/></div>
       <div><label class="text-sm">VAT ID</label><input name="vat_id" value="{{ invoice.vat_id or '' }}" class="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"/></div>
+      <div><label class="text-sm">ICE</label><input name="ice" value="{{ invoice.ice or '' }}" class="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"/></div>
       <div>
         <label class="text-sm">Parse Status</label>
         <select name="parse_status" class="w-full border border-slate-300 rounded-md px-3 py-2 text-sm">

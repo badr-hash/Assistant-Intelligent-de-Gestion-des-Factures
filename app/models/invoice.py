@@ -11,6 +11,7 @@ from app.db.base import Base
 
 
 class ParseStatus(str, enum.Enum):
+    processing = "processing"
     success = "success"
     needs_review = "needs_review"
     failed = "failed"
@@ -33,6 +34,7 @@ class Invoice(Base):
 
     iban: Mapped[str | None] = mapped_column(String(64), nullable=True)
     vat_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    ice: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     file_name: Mapped[str] = mapped_column(String(255), nullable=False)
     file_path: Mapped[str] = mapped_column(String(1024), nullable=False, unique=True)
@@ -46,6 +48,9 @@ class Invoice(Base):
     raw_text_excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)
     extracted_data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     is_duplicate: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_paid: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    paid_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    extraction_job_id: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

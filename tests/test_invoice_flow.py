@@ -4,29 +4,14 @@ from decimal import Decimal
 from io import BytesIO
 
 from PIL import Image
-from pytesseract.pytesseract import TesseractNotFoundError
 from app.core.config import settings
 from app.models.invoice import Invoice, ParseStatus
 from app.schemas.invoice import ParsedInvoiceData
+from app.services.invoice_service import InvoiceService
 from app.services.pdf_parser import InvoiceParserService
 
 
-def test_upload_invoice_creates_record(authenticated_client, monkeypatch) -> None:
-    def fake_parse_pdf(self, file_path):
-        return ParsedInvoiceData(
-            vendor_name="Test Vendor",
-            invoice_number="TV-100",
-            currency="EUR",
-            total_amount=Decimal("123.45"),
-            parse_status=ParseStatus.success,
-            confidence=0.88,
-            parsing_notes="ok",
-            raw_text_excerpt="example",
-            extraction_method="test",
-        )
-
-    monkeypatch.setattr(InvoiceParserService, "parse_pdf", fake_parse_pdf)
-
+def test_upload_invoice_creates_processing_record_and_publishes_job(authenticated_client) -> None:
     response = authenticated_client.post(
         "/invoices/upload",
         files={"file": ("invoice.pdf", b"%PDF-1.4 test", "application/pdf")},
@@ -35,30 +20,96 @@ def test_upload_invoice_creates_record(authenticated_client, monkeypatch) -> Non
 
     assert response.status_code == 303
     assert response.headers["location"].startswith("/invoices/")
+    invoice_id = int(response.headers["location"].split("/")[2].split("?")[0])
 
     list_response = authenticated_client.get("/invoices")
     assert list_response.status_code == 200
-    assert "Test Vendor" in list_response.text
-    assert "TV-100" in list_response.text
+    assert "processing" in list_response.text
+    metrics_response = authenticated_client.get("/metrics")
+    assert 'invoiceflow_uploads_total{outcome="success"}' in metrics_response.text
+    with authenticated_client.app.state.session_factory() as db:
+        invoice = db.get(Invoice, invoice_id)
+        assert invoice is not None
+        assert invoice.parse_status == ParseStatus.processing
+        assert invoice.extraction_job_id is not None
+        assert invoice.file_path.startswith("uploads/")
+        queued = authenticated_client.app.state.extraction_publisher.messages[-1]
+        assert queued["invoice_id"] == invoice_id
+        assert queued["job_id"] == invoice.extraction_job_id
 
 
-def test_upload_invoice_photo_creates_record(authenticated_client, monkeypatch) -> None:
-    def fake_parse_image(_self, _file_path):
-        return ParsedInvoiceData(
-            vendor_name="Photo Vendor",
-            invoice_number="PV-200",
-            currency="EUR",
-            total_amount=Decimal("45.67"),
-            parse_status=ParseStatus.success,
-            confidence=0.88,
-            parsing_notes="ok",
-            raw_text_excerpt="example",
-            extraction_method="image_ocr",
-        )
+def test_extraction_result_is_applied_once(authenticated_client) -> None:
+    upload_response = authenticated_client.post(
+        "/invoices/upload",
+        files={"file": ("result-test.pdf", b"%PDF-1.4 test", "application/pdf")},
+        follow_redirects=False,
+    )
+    invoice_id = int(upload_response.headers["location"].split("/")[2].split("?")[0])
+    parsed = ParsedInvoiceData(
+        vendor_name="Result Vendor",
+        invoice_number="RESULT-100",
+        total_amount=Decimal("24.00"),
+        parse_status=ParseStatus.success,
+        confidence=0.91,
+        parsing_notes="Parsed by extraction service.",
+        raw_text_excerpt="Result Vendor",
+        extraction_method="test",
+    )
 
+    with authenticated_client.app.state.session_factory() as db:
+        invoice = db.get(Invoice, invoice_id)
+        assert invoice is not None
+        job_id = invoice.extraction_job_id
+        assert job_id is not None
+        service = InvoiceService(db, settings)
+        assert service.apply_extraction_result(invoice_id, job_id, parsed) is True
+        assert service.apply_extraction_result(invoice_id, job_id, parsed) is False
+        assert invoice.parse_status == ParseStatus.success
+        assert invoice.vendor_name == "Result Vendor"
+
+
+def test_edit_invoice_accepts_decimal_comma(authenticated_client) -> None:
+    upload_response = authenticated_client.post(
+        "/invoices/upload",
+        files={"file": ("edit-test.pdf", b"%PDF-1.4 test", "application/pdf")},
+        follow_redirects=False,
+    )
+    invoice_id = upload_response.headers["location"].split("/")[2].split("?")[0]
+
+    response = authenticated_client.post(
+        f"/invoices/{invoice_id}/edit",
+        data={"net_amount": "12,50"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    with authenticated_client.app.state.session_factory() as db:
+        invoice = db.get(Invoice, int(invoice_id))
+        assert invoice is not None
+        assert invoice.net_amount == Decimal("12.50")
+
+
+def test_edit_invoice_shows_validation_error_for_invalid_amount(authenticated_client) -> None:
+    upload_response = authenticated_client.post(
+        "/invoices/upload",
+        files={"file": ("edit-invalid.pdf", b"%PDF-1.4 test", "application/pdf")},
+        follow_redirects=False,
+    )
+    invoice_id = upload_response.headers["location"].split("/")[2].split("?")[0]
+
+    response = authenticated_client.post(
+        f"/invoices/{invoice_id}/edit",
+        data={"net_amount": "not-a-number"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 422
+    assert "Amounts must be valid numbers" in response.text
+
+
+def test_upload_invoice_photo_queues_processing(authenticated_client) -> None:
     image = BytesIO()
     Image.new("RGB", (10, 10), color="white").save(image, format="PNG")
-    monkeypatch.setattr(InvoiceParserService, "parse_image", fake_parse_image)
 
     response = authenticated_client.post(
         "/invoices/upload",
@@ -68,7 +119,7 @@ def test_upload_invoice_photo_creates_record(authenticated_client, monkeypatch) 
 
     assert response.status_code == 303
     assert response.headers["location"].startswith("/invoices/")
-    assert "Photo Vendor" in authenticated_client.get("/invoices").text
+    assert "processing" in authenticated_client.get("/invoices").text
 
 
 def test_upload_rejects_invalid_image(authenticated_client) -> None:
@@ -82,13 +133,9 @@ def test_upload_rejects_invalid_image(authenticated_client) -> None:
     assert "/upload?error=Uploaded%20file%20is%20not%20a%20valid%20image." in response.headers["location"]
 
 
-def test_upload_reports_missing_tesseract(authenticated_client, monkeypatch) -> None:
-    def missing_tesseract(_self, _file_path):
-        raise TesseractNotFoundError()
-
+def test_upload_photo_does_not_run_ocr_in_invoices_service(authenticated_client) -> None:
     image = BytesIO()
     Image.new("RGB", (10, 10), color="white").save(image, format="PNG")
-    monkeypatch.setattr(InvoiceParserService, "parse_image", missing_tesseract)
 
     response = authenticated_client.post(
         "/invoices/upload",
@@ -97,7 +144,7 @@ def test_upload_reports_missing_tesseract(authenticated_client, monkeypatch) -> 
     )
 
     assert response.status_code == 303
-    assert "Photo%20OCR%20requires%20Tesseract%20OCR" in response.headers["location"]
+    assert response.headers["location"].startswith("/invoices/")
 
 
 def test_upload_requires_exactly_one_source(authenticated_client) -> None:

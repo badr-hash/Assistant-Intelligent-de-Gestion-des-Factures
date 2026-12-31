@@ -19,6 +19,19 @@ class Settings(BaseSettings):
     max_upload_size_mb: int = 20
     prediction_api_key: str | None = None
     prediction_history_db_path: Path = BASE_DIR / "data" / "prediction_history.sqlite"
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen2.5:3b"
+    rabbitmq_url: str | None = None
+    internal_service_token: str | None = None
+    invoices_service_url: str = "http://invoices:8000"
+    assistant_service_url: str = "http://assistant:8000"
+    minio_endpoint: str | None = None
+    minio_access_key: str | None = None
+    minio_secret_key: str | None = None
+    minio_bucket: str = "invoice-documents"
+    minio_secure: bool = False
+    extraction_service_url: str = "http://extraction:8000"
+    extraction_state_path: Path = BASE_DIR / "data" / "extraction_state.sqlite"
 
     model_config = SettingsConfigDict(
         env_file=".env",

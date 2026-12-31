@@ -1,0 +1,85 @@
+{
+  "uid": "invoiceflow-metrics",
+  "title": "InvoiceFlow metrics",
+  "tags": ["invoiceflow", "operations"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Invoice uploads per minute",
+      "type": "timeseries",
+      "gridPos": {"h": 9, "w": 12, "x": 0, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "invoiceflow-prometheus"},
+      "targets": [
+        {
+          "expr": "sum by (outcome) (rate(invoiceflow_uploads_total[5m]) * 60)",
+          "legendFormat": "{{outcome}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Upload duration (p95)",
+      "type": "timeseries",
+      "gridPos": {"h": 9, "w": 12, "x": 12, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "invoiceflow-prometheus"},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, outcome) (rate(invoiceflow_upload_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{outcome}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Extraction jobs per minute",
+      "type": "timeseries",
+      "gridPos": {"h": 9, "w": 24, "x": 0, "y": 9},
+      "datasource": {"type": "prometheus", "uid": "invoiceflow-prometheus"},
+      "targets": [
+        {
+          "expr": "sum by (outcome) (rate(invoiceflow_extraction_jobs_total[5m]) * 60)",
+          "legendFormat": "{{outcome}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "OCR quality predictions per minute",
+      "type": "timeseries",
+      "gridPos": {"h": 9, "w": 24, "x": 0, "y": 18},
+      "datasource": {"type": "prometheus", "uid": "invoiceflow-prometheus"},
+      "targets": [
+        {
+          "expr": "sum by (prediction) (rate(invoiceflow_ocr_predictions_total[5m]) * 60)",
+          "legendFormat": "{{prediction}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Assistant requests per minute",
+      "type": "timeseries",
+      "gridPos": {"h": 9, "w": 24, "x": 0, "y": 27},
+      "datasource": {"type": "prometheus", "uid": "invoiceflow-prometheus"},
+      "targets": [
+        {
+          "expr": "sum by (outcome) (rate(invoiceflow_assistant_requests_total[5m]) * 60)",
+          "legendFormat": "{{outcome}}",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

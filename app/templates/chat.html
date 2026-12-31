@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Invoice Assistant | InvoiceFlow{% endblock %}
+{% block content %}
+<section class="max-w-3xl mx-auto space-y-4">
+  <div>
+    <h1 class="text-2xl font-semibold">Invoice Assistant</h1>
+    <p class="mt-1 text-sm text-slate-600">Ask questions about invoice records. Answers are grounded in read-only invoice tools.</p>
+  </div>
+  <form
+    class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3"
+    hx-post="/chat"
+    hx-target="#chat-response"
+    hx-swap="innerHTML"
+    hx-on::before-swap="if (event.detail.xhr.status >= 400) event.detail.shouldSwap = true"
+    hx-indicator="#chat-loading">
+    <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
+    <label for="chat-question" class="block text-sm font-medium">Question</label>
+    <textarea id="chat-question" name="question" rows="3" maxlength="2000" required
+      placeholder="For example: Which invoices are due?"
+      class="w-full border border-slate-300 rounded-md px-3 py-2 text-sm"></textarea>
+    <div class="flex items-center gap-3">
+      <button type="submit" class="bg-slate-900 text-white px-4 py-2 rounded-md text-sm hover:bg-slate-700">Ask</button>
+      <span id="chat-loading" class="htmx-indicator text-sm text-slate-500">Checking invoices…</span>
+    </div>
+  </form>
+  <div id="chat-response" aria-live="polite"></div>
+</section>
+{% endblock %}

@@ -10,7 +10,8 @@ from app.services.model_quality import build_quality_report
 from scripts.train_ocr_quality import FEATURE_COLUMNS, split_training_data
 
 
-def test_missing_model_fails_explicitly() -> None:
+def test_missing_model_fails_explicitly(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
     model = OCRQualityModel(model_path=Path("missing.joblib"))
     with pytest.raises(RuntimeError, match="OCR quality model is unavailable"):
         model.predict(
@@ -22,6 +23,50 @@ def test_missing_model_fails_explicitly() -> None:
                 "line_count": 30,
             }
         )
+
+
+def test_ocr_model_loads_production_alias_and_baseline_from_mlflow(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.services.ocr_quality_model as model_module
+
+    baseline_path = tmp_path / "baseline.json"
+    baseline_path.write_text(
+        '{"features":{"word_count":{"mean":12.0,"std":2.0}}}',
+        encoding="utf-8",
+    )
+    expected_pipeline = object()
+
+    class _Version:
+        version = "7"
+        run_id = "run-7"
+
+    class _Client:
+        def __init__(self, *, tracking_uri: str):
+            assert tracking_uri == "http://mlflow:5000"
+
+        @staticmethod
+        def get_model_version_by_alias(name: str, alias: str) -> _Version:
+            assert name == "InvoiceFlowOCRQuality"
+            assert alias == "production"
+            return _Version()
+
+        @staticmethod
+        def download_artifacts(run_id: str, artifact_path: str) -> str:
+            assert run_id == "run-7"
+            assert artifact_path == "ocr_quality_candidate_baseline.json"
+            return str(baseline_path)
+
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
+    monkeypatch.setattr(model_module, "MlflowClient", _Client)
+    monkeypatch.setattr(model_module.mlflow.sklearn, "load_model", lambda uri: expected_pipeline)
+
+    model = OCRQualityModel(model_path=tmp_path / "fallback.joblib")
+
+    assert model.pipeline is expected_pipeline
+    assert model.model_version == "7"
+    assert model.baseline == {"word_count": {"mean": 12.0, "std": 2.0}}
 
 
 def test_training_data_is_split_into_train_validation_and_test() -> None:

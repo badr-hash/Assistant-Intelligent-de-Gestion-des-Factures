@@ -16,6 +16,8 @@
           <a href="/" class="text-slate-600 hover:text-slate-900">Dashboard</a>
           <a href="/upload" class="text-slate-600 hover:text-slate-900">Upload</a>
           <a href="/invoices" class="text-slate-600 hover:text-slate-900">Invoices</a>
+          <a href="/payments" class="text-slate-600 hover:text-slate-900">Payments</a>
+          <a href="/chat" class="text-slate-600 hover:text-slate-900">Assistant</a>
           {% if request.state.admin_email %}
           <form action="/logout" method="post">
             <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />

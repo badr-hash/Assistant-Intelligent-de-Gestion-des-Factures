@@ -1,11 +1,19 @@
 from __future__ import annotations
 
+import json
+import logging
+import os
 from pathlib import Path
 
 import joblib
+import mlflow.sklearn
+from mlflow.exceptions import MlflowException
+from mlflow.tracking import MlflowClient
 
+from app.core.mlflow_config import MODEL_REGISTRY_NAME
 
 MODEL_PATH = Path(__file__).resolve().parents[2] / "artifacts" / "ocr_quality.joblib"
+logger = logging.getLogger(__name__)
 
 
 class OCRQualityModel:
@@ -14,6 +22,9 @@ class OCRQualityModel:
         self.pipeline = None
         self.model_version = "unavailable"
         self.baseline: dict[str, dict[str, float]] | None = None
+        self._load_registered_model()
+        if self.pipeline is not None:
+            return
         if model_path.exists():
             saved_model = joblib.load(model_path)
             if isinstance(saved_model, dict) and "model" in saved_model:
@@ -23,6 +34,26 @@ class OCRQualityModel:
             else:
                 self.pipeline = saved_model
                 self.model_version = "unregistered"
+
+    def _load_registered_model(self) -> None:
+        tracking_uri = os.getenv("MLFLOW_TRACKING_URI")
+        if not tracking_uri:
+            return
+        try:
+            client = MlflowClient(tracking_uri=tracking_uri)
+            version = client.get_model_version_by_alias(MODEL_REGISTRY_NAME, "production")
+            model = mlflow.sklearn.load_model(f"models:/{MODEL_REGISTRY_NAME}@production")
+            baseline_path = client.download_artifacts(
+                version.run_id,
+                "ocr_quality_candidate_baseline.json",
+            )
+            baseline = json.loads(Path(baseline_path).read_text(encoding="utf-8"))["features"]
+        except (MlflowException, OSError, ValueError, KeyError) as exc:
+            logger.warning("Could not load the production OCR model from MLflow: %s", exc)
+            return
+        self.pipeline = model
+        self.model_version = str(version.version)
+        self.baseline = baseline
 
     def predict(self, features: dict[str, int]) -> tuple[str, float]:
         if self.pipeline is None:

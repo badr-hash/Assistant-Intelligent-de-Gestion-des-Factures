@@ -21,9 +21,17 @@ IBAN_REGEX = re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b")
 VAT_REGEX = re.compile(r"\b([A-Z]{2}[A-Z0-9]{8,12})\b")
 
 INVOICE_NUMBER_PATTERNS = [
-    re.compile(r"(?:invoice\s*(?:no\.?|number|#)\s*[:\-]?\s*)([A-Z0-9\-_/]+)", re.IGNORECASE),
+    re.compile(
+        r"(?:(?:invoice\s*(?:no\.?|number|#))|(?:facture\s*(?:n[°ºo]\.?|num[eé]ro|no\.?|#)))"
+        r"\s*[:\-]?\s*"
+        r"([A-Z0-9][A-Z0-9\-_/]*)(?![A-Z0-9_/])",
+        re.IGNORECASE,
+    ),
     re.compile(r"\b(inv[-\s]?\d{3,})\b", re.IGNORECASE),
-    re.compile(r"(?:^|\s)#\s*([A-Z0-9][A-Z0-9\-_/]*)", re.IGNORECASE),
+    re.compile(
+        r"(?:^|\s)#\s*([A-Z0-9][A-Z0-9\-_/]*)(?![A-Z0-9_/])",
+        re.IGNORECASE,
+    ),
 ]
 
 
@@ -78,12 +86,23 @@ class InvoiceParserService:
         currency = self._extract_currency(normalized)
         net_amount = self._extract_amount(
             normalized,
-            ["net", "subtotal", "amount excl", "sous total", "sous-total", "soustotal"],
+            [
+                "net",
+                "subtotal",
+                "amount excl",
+                "sous total",
+                "sous-total",
+                "soustotal",
+                "total ht",
+                "montant ht",
+                "hors taxe",
+            ],
         )
         tax_amount = self._extract_amount(normalized, ["tax", "vat", "mwst", "tva"])
-        total_amount = self._extract_amount(normalized, ["total", "amount due", "grand total"])
+        total_amount = self._extract_amount(normalized, ["total ttc", "total", "amount due", "grand total"])
         iban = self._extract_iban(normalized)
         vat_id = self._extract_vat_id(normalized)
+        ice = self._extract_ice(normalized)
 
         field_hits = [
             vendor_name,
@@ -96,11 +115,20 @@ class InvoiceParserService:
             total_amount,
             iban,
             vat_id,
+            ice,
         ]
         found_count = sum(value is not None for value in field_hits)
-        confidence = min(1.0, 0.2 + (found_count / 10) * 0.8)
+        confidence = min(1.0, 0.2 + (found_count / len(field_hits)) * 0.8)
 
-        if total_amount is not None and invoice_number and vendor_name:
+        amounts_inconsistent = (
+            net_amount is not None
+            and tax_amount is not None
+            and total_amount is not None
+            and net_amount + tax_amount != total_amount
+        )
+        if amounts_inconsistent:
+            status = ParseStatus.needs_review
+        elif total_amount is not None and invoice_number and vendor_name:
             status = ParseStatus.success
         elif found_count >= 4:
             status = ParseStatus.needs_review
@@ -132,6 +160,7 @@ class InvoiceParserService:
             total_amount=total_amount,
             iban=iban,
             vat_id=vat_id,
+            ice=ice,
             parse_status=status,
             confidence=round(confidence, 2),
             parsing_notes=note,
@@ -209,7 +238,7 @@ class InvoiceParserService:
     def _extract_invoice_number(text: str) -> str | None:
         for pattern in INVOICE_NUMBER_PATTERNS:
             match = pattern.search(text)
-            if match:
+            if match and any(character.isdigit() for character in match.group(1)):
                 return match.group(1).strip()
         return None
 
@@ -260,6 +289,8 @@ class InvoiceParserService:
         for code, markers in currency_map.items():
             if any(marker in upper or marker in text for marker in markers):
                 return code
+        if re.search(r"\b(?:MAD|DH)\b", upper):
+            return "MAD"
         return None
 
     def _extract_amount(self, text: str, labels: Iterable[str]) -> Decimal | None:
@@ -274,15 +305,12 @@ class InvoiceParserService:
                 continue
             if not any(label in lower for label in labels):
                 continue
+            if "total" in labels and re.search(r"\b(?:total|montant)\s+ht\b|\bhors taxe\b", lower):
+                continue
             amount = self._extract_last_amount(line)
             if amount is not None:
                 return amount
 
-        if "total" in " ".join(labels):
-            for line in reversed(lines):
-                amount = self._extract_last_amount(line)
-                if amount is not None:
-                    return amount
         return None
 
     @staticmethod
@@ -317,9 +345,12 @@ class InvoiceParserService:
 
     @staticmethod
     def _extract_iban(text: str) -> str | None:
-        compact = re.sub(r"\s+", "", text.upper())
-        match = IBAN_REGEX.search(compact)
-        return match.group(0) if match else None
+        for line in text.splitlines():
+            compact = re.sub(r"\s+", "", line.upper())
+            match = IBAN_REGEX.search(compact)
+            if match:
+                return match.group(0)
+        return None
 
     @staticmethod
     def _extract_vat_id(text: str) -> str | None:
@@ -329,4 +360,12 @@ class InvoiceParserService:
                 match = VAT_REGEX.search(line.replace(" ", "").upper())
                 if match:
                     return match.group(1)
+        return None
+
+    @staticmethod
+    def _extract_ice(text: str) -> str | None:
+        for line in text.splitlines():
+            match = re.search(r"\bICE\b\s*[:#-]?\s*(\d{15})\b", line, re.IGNORECASE)
+            if match:
+                return match.group(1)
         return None

@@ -6,4 +6,14 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets:
-          - web:8000
+          - invoices:8000
+  - job_name: invoiceflow-extraction
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - extraction:8000
+  - job_name: invoiceflow-assistant
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - assistant:8000

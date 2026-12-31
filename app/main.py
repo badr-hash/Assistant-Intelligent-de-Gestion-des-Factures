@@ -12,9 +12,10 @@ from app.core.logging import configure_logging
 from app.db.session import create_session_factory
 from app.routes import router
 from app.services.auth import CSRF_COOKIE_NAME, SESSION_COOKIE_NAME, get_session_email
+from app.services.extraction_results import InvoiceExtractionResultConsumer
 
 
-PUBLIC_PATHS = {"/login", "/logout", "/metrics", "/docs", "/openapi.json", "/redoc"}
+PUBLIC_PATHS = {"/login", "/logout", "/metrics", "/health", "/docs", "/openapi.json", "/redoc"}
 
 
 def create_app() -> FastAPI:
@@ -31,10 +32,29 @@ def create_app() -> FastAPI:
 
     app.include_router(router)
 
+    @app.on_event("startup")
+    async def start_extraction_result_consumer() -> None:
+        if not settings.rabbitmq_url:
+            return
+        consumer = InvoiceExtractionResultConsumer(settings, app.state.session_factory)
+        await consumer.start()
+        app.state.extraction_result_consumer = consumer
+
+    @app.on_event("shutdown")
+    async def stop_extraction_result_consumer() -> None:
+        consumer = getattr(app.state, "extraction_result_consumer", None)
+        if consumer is not None:
+            await consumer.stop()
+
     @app.middleware("http")
     async def require_admin_session(request, call_next):
         path = request.url.path
-        is_public = path in PUBLIC_PATHS or path.startswith("/static/") or path.startswith("/api/")
+        is_public = (
+            path in PUBLIC_PATHS
+            or path.startswith("/static/")
+            or path.startswith("/api/")
+            or path.startswith("/internal/")
+        )
         if is_public:
             return await call_next(request)
 

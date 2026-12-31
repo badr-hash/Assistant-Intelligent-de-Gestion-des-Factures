@@ -17,6 +17,7 @@
           <th class="p-3 text-left">{{ sort_link('Invoice #', 'invoice_number') }}</th>
           <th class="p-3 text-left">{{ sort_link('Invoice Date', 'invoice_date') }}</th>
           <th class="p-3 text-left">{{ sort_link('Total', 'total_amount') }}</th>
+          <th class="p-3 text-left">Payment</th>
           <th class="p-3 text-left">{{ sort_link('Status', 'parse_status') }}</th>
           <th class="p-3 text-left">{{ sort_link('Uploaded', 'created_at') }}</th>
           <th class="p-3"></th>
@@ -30,6 +31,10 @@
               <td class="p-3">{{ invoice.invoice_number or '-' }}</td>
               <td class="p-3">{{ invoice.invoice_date or '-' }}</td>
               <td class="p-3">{{ invoice.total_amount or '-' }} {{ invoice.currency or '' }}</td>
+              <td class="p-3">
+                <span class="status-badge {{ 'status-success' if invoice.is_paid else 'status-needs_review' }}">{{ 'paid' if invoice.is_paid else 'unpaid' }}</span>
+                {% if invoice.paid_at %}<span class="block text-xs text-slate-500">{{ invoice.paid_at }}</span>{% endif %}
+              </td>
               <td class="p-3">
                 <span class="status-badge status-{{ invoice.parse_status.value }}">{{ invoice.parse_status.value }}</span>
                 {% if invoice.is_duplicate %}
@@ -50,7 +55,7 @@
           {% endfor %}
         {% else %}
           <tr>
-            <td class="p-4 text-slate-500" colspan="7">No invoices match your filters.</td>
+            <td class="p-4 text-slate-500" colspan="8">No invoices match your filters.</td>
           </tr>
         {% endif %}
       </tbody>

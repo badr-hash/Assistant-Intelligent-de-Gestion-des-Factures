@@ -13,18 +13,29 @@ InvoiceFlow is a MVP for automated invoice ingestion and review. Users upload in
 - Extracts these fields when available:
   - `vendor_name`, `invoice_number`, `invoice_date`, `due_date`
   - `currency`, `net_amount`, `tax_amount`, `total_amount`
-  - `iban`, `vat_id`
-- Stores original file on disk under structured upload folders (`uploads/YYYY/MM/DD/...`)
+  - `iban`, `vat_id`, and Moroccan `ice`
+- Recognizes Moroccan invoice labels (`Facture N°`, `Total HT`, `TVA`, `Total TTC`) and MAD/DH amounts
+- Marks invoices for review when extracted net amount + tax does not equal the total
+- Stores original files in MinIO under structured upload keys (`uploads/YYYY/MM/DD/...`)
+- Queues extraction asynchronously through RabbitMQ and tracks `processing`, `success`,
+  `needs_review`, and `failed` states
 - Stores parse metadata:
   - `parse_status`, `parse_confidence`, `parsing_notes`, `raw_text_excerpt`, `extracted_data`
 - Invoice list with search/filter/sorting (HTMX-powered)
 - Invoice detail and edit pages (manual correction workflow)
+- Paid/unpaid tracking with bank-statement CSV matching
+- Payment alerts for overdue and near-due invoices, duplicates, and supplier IBAN changes
 - Invoice deletion, including the uploaded original
 - Duplicate flagging based on `invoice_number + vendor_name + total_amount`
 - CSV export endpoint
+- Authenticated HTMX invoice assistant using local Ollama and read-only invoice tools
 - Dashboard statistics cards
 - Alembic migrations and seed script
-- Dockerized setup with PostgreSQL
+- Three Dockerized services: invoices, asynchronous extraction, and assistant
+- PostgreSQL for invoices, RabbitMQ for extraction jobs, and MinIO for documents
+- Internal, token-authenticated service APIs; only invoices is attached to the external app network
+- Prometheus upload metrics and a provisioned Grafana dashboard
+- Database-backed `/health` endpoint
 - Pytest coverage for parser behavior, invoice creation flow, and basic routes
 
 ## Tech Stack
@@ -53,6 +64,9 @@ app/
   services/          # invoice + parsing service logic
   templates/         # Jinja templates
   static/            # CSS
+services/
+  extraction/        # Asynchronous OCR/parser worker and prediction API
+  assistant/         # Ollama chat service with read-only invoice API tools
 alembic/             # migration environment + versions
 scripts/             # seed script
 tests/               # pytest suite
@@ -71,6 +85,11 @@ Replace the placeholder `ADMIN_PASSWORD_HASH` in `.env` with the generated hash.
 Set `SECRET_KEY` and `PREDICTION_API_KEY` to separate random secrets (for example,
 using `python -c "import secrets; print(secrets.token_urlsafe(48))"`). Never commit
 `.env` or use the example placeholders as production secrets.
+Set `POSTGRES_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` in `.env`, and make the password
+in `DATABASE_URL` match `POSTGRES_PASSWORD`. Also set `RABBITMQ_DEFAULT_PASS` and use
+the same URL-safe value in `RABBITMQ_URL`; configure `MINIO_ROOT_PASSWORD` and use
+the same value in `MINIO_SECRET_KEY`. Generate a distinct `INTERNAL_SERVICE_TOKEN`
+for authenticated calls between InvoiceFlow services.
 
 2. Install dependencies:
 
@@ -88,40 +107,63 @@ conda activate invoiceflow
 pip install -r requirements.txt
 ```
 
-3. Start PostgreSQL (Docker):
+3. Start the complete local stack:
 
 ```bash
-docker compose up -d db
+docker compose up --build
 ```
 
-For local photo OCR on Windows, install Tesseract OCR and ensure its executable is on `PATH`, then restart the terminal and InvoiceFlow. Docker installs Tesseract automatically.
+The invoices container applies Alembic migrations during startup. Open
+`http://localhost:8001`; Docker installs Tesseract and Poppler for extraction.
+The checked-in `.env.example` contains Compose service hostnames. A host-run `uvicorn`
+process requires independently running RabbitMQ, MinIO, extraction, assistant, and
+Ollama services, with their URLs changed to host-reachable addresses.
 
-4. Run migrations:
+The chat assistant uses a local Ollama server. Set `OLLAMA_BASE_URL` and `OLLAMA_MODEL`
+in `.env`, start Ollama, and pull the selected model (for example, `ollama pull qwen2.5:3b`).
+For a non-Docker run, set `OLLAMA_BASE_URL=http://localhost:11434`; Compose uses
+`http://ollama:11434` for its internal Ollama container.
+The assistant can search invoice metadata, sum totals by vendor, list due invoices, and
+list duplicates; it cannot write to the database or run model-generated SQL.
 
-```bash
-alembic upgrade head
-```
-
-5. Run app:
-
-```bash
-uvicorn app.main:app --reload
-```
-
-Open `http://localhost:8000`.
-
-Local development defaults:
-
-- `DATABASE_URL` may point to `localhost` for non-Docker local setups
-- `UPLOADS_DIR` should be `uploads`
-
-Docker/VPS deployments should use the internal service host `db` and `/app/uploads`.
+The payment page accepts UTF-8 CSV files with `date,description,amount,currency,reference`
+headers and ISO dates (`YYYY-MM-DD`). A payment is recorded only when invoice reference,
+absolute amount, and currency match exactly one invoice. Unmatched and ambiguous rows are
+reported without changing invoice status. Alerts include unpaid invoices due within seven days,
+overdue invoices, duplicate flags, and changes between a supplier's most recent distinct IBANs.
 
 ## Full Docker Run
 
 ```bash
 docker compose up --build
 ```
+
+Compose runs Alembic migrations before starting the invoices service. Invoices is the
+only service exposed to the host; it is available at `http://localhost:8001`.
+Extraction has an internal prediction API and consumes RabbitMQ jobs, while original
+documents are shared through MinIO. The assistant calls the read-only invoices API and
+Ollama; pull the configured model after startup:
+
+```bash
+docker compose exec ollama ollama pull qwen2.5:3b
+```
+
+Prometheus is available at `http://localhost:9090`, and Grafana at `http://localhost:3000`;
+Grafana provisions its Prometheus source and InvoiceFlow dashboard on startup. MLflow runs
+internally on port 5000 and stores its tracking data in a Docker volume.
+
+The external Caddy network is optional. The example defaults to a Compose-managed network;
+to attach to an existing external network, set `CADDY_NETWORK_EXTERNAL=true` and
+`CADDY_NETWORK_NAME=caddy` in `.env`.
+
+The Kubernetes manifest expects an `invoiceflow-app` Secret with keys `database-url`,
+`prediction-api-key`, `admin-email`, `admin-password-hash`, `secret-key`,
+`internal-service-token`, `rabbitmq-url`, `rabbitmq-user`, `rabbitmq-password`,
+`minio-access-key`, `minio-secret-key`, `minio-root-user`, and `minio-root-password`.
+Keep the RabbitMQ URL credentials aligned with its user/password keys and the MinIO
+access credentials aligned with its root credentials. The model is not embedded in the
+manifest; pull `qwen2.5:3b` into the Ollama deployment after applying it. Services other
+than invoices have only cluster-internal Services.
 
 ## Database Migration Commands
 
@@ -200,9 +242,9 @@ Each promotion stores the former production version as `previous`. Roll back wit
 python scripts/manage_model_registry.py rollback
 ```
 
-Restart the web process after promotion or rollback so it loads the active model.
-The active model version is recorded with each prediction in a local SQLite history
-database (`data/prediction_history.sqlite` by default).
+Restart the extraction service after promotion or rollback so it loads the active model.
+The extraction service records the active model version with each prediction in its
+SQLite history database (`/data/prediction_history.sqlite` in Compose).
 
 Or run it through Prefect:
 
@@ -210,17 +252,30 @@ Or run it through Prefect:
 python scripts/prefect_ocr_flow.py
 ```
 
-MLflow uses a local SQLite registry by default:
+Compose runs MLflow with a SQLite backend and artifact storage on the persistent
+`mlflow_data` volume. Its tracking endpoint is bound to `127.0.0.1:5000` for local
+training and promotion commands; it is not publicly exposed. Training logs parameters,
+split metrics, model files, and the feature baseline, then registers the model with the
+`candidate` alias. Promotion assigns the `production` alias in MLflow. At startup, the
+extraction service loads that registered production model and its baseline directly from
+MLflow; the local `artifacts/ocr_quality.joblib` remains a fallback when no production
+alias is available.
+
+Use the Compose MLflow endpoint from the host:
 
 ```text
-mlflow.db
-artifacts/ocr_quality.joblib
-artifacts/ocr_quality_candidate.joblib
-artifacts/ocr_quality_candidate_baseline.json
-artifacts/training_report.json
+MLFLOW_TRACKING_URI=http://localhost:5000
 ```
 
-Set `MLFLOW_TRACKING_URI` to use a remote MLflow server or another supported backend.
+After promoting or rolling back a model, restart the extraction service so it reloads the
+production alias:
+
+```bash
+docker compose restart extraction
+```
+
+In Kubernetes, use `kubectl port-forward service/mlflow 5000:5000` when running training
+or registry-management commands from the host.
 
 The model endpoint is:
 

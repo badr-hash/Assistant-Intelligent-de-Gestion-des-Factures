@@ -32,6 +32,8 @@
         <div><dt class="text-slate-500">Total Amount</dt><dd>{{ invoice.total_amount or '-' }}</dd></div>
         <div><dt class="text-slate-500">IBAN</dt><dd>{{ invoice.iban or '-' }}</dd></div>
         <div><dt class="text-slate-500">VAT ID</dt><dd>{{ invoice.vat_id or '-' }}</dd></div>
+        <div><dt class="text-slate-500">ICE</dt><dd>{{ invoice.ice or '-' }}</dd></div>
+        <div><dt class="text-slate-500">Payment Status</dt><dd>{{ 'Paid' if invoice.is_paid else 'Unpaid' }}{% if invoice.paid_at %} on {{ invoice.paid_at }}{% endif %}</dd></div>
       </dl>
     </section>
 
