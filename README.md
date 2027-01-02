@@ -354,5 +354,3 @@ Prefect, Kubernetes, and Terraform.
 
 
 
-## Credits
-Based on https://github.com/Similly/InvoiceFlow
